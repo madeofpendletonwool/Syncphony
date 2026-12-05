@@ -28,6 +28,7 @@ import { Route as AppAuthedDiscoverSetIdRouteImport } from './routes/_app/_authe
 import { Route as AppAuthedDiscoverMapRouteImport } from './routes/_app/_authed/discover.map'
 import { Route as AppAuthedDiscoverSettingsRouteImport } from './routes/_app/_authed/discover.settings'
 import { Route as AppAuthedDiscoverWantRouteImport } from './routes/_app/_authed/discover.want'
+import { Route as AppAuthedFollowedFollowedIdRouteImport } from './routes/_app/_authed/followed.$followedId'
 import { Route as AppAuthedGenreLinkIdRouteImport } from './routes/_app/_authed/genre.$linkId'
 import { Route as AppAuthedLibraryIndexRouteImport } from './routes/_app/_authed/library.index'
 import { Route as AppAuthedLibraryPlaylistIdRouteImport } from './routes/_app/_authed/library.$playlistId'
@@ -134,6 +135,12 @@ const AppAuthedDiscoverWantRoute = AppAuthedDiscoverWantRouteImport.update({
   path: '/discover/want',
   getParentRoute: () => AppAuthedRoute,
 } as any)
+const AppAuthedFollowedFollowedIdRoute =
+  AppAuthedFollowedFollowedIdRouteImport.update({
+    id: '/followed/$followedId',
+    path: '/followed/$followedId',
+    getParentRoute: () => AppAuthedRoute,
+  } as any)
 const AppAuthedGenreLinkIdRoute = AppAuthedGenreLinkIdRouteImport.update({
   id: '/genre/$linkId',
   path: '/genre/$linkId',
@@ -214,6 +221,7 @@ export interface FileRoutesByFullPath {
   '/discover/map': typeof AppAuthedDiscoverMapRoute
   '/discover/settings': typeof AppAuthedDiscoverSettingsRoute
   '/discover/want': typeof AppAuthedDiscoverWantRoute
+  '/followed/$followedId': typeof AppAuthedFollowedFollowedIdRoute
   '/genre/$linkId': typeof AppAuthedGenreLinkIdRoute
   '/library/$playlistId': typeof AppAuthedLibraryPlaylistIdRoute
   '/settings/people': typeof AppAuthedSettingsPeopleRoute
@@ -244,6 +252,7 @@ export interface FileRoutesByTo {
   '/discover/map': typeof AppAuthedDiscoverMapRoute
   '/discover/settings': typeof AppAuthedDiscoverSettingsRoute
   '/discover/want': typeof AppAuthedDiscoverWantRoute
+  '/followed/$followedId': typeof AppAuthedFollowedFollowedIdRoute
   '/genre/$linkId': typeof AppAuthedGenreLinkIdRoute
   '/library/$playlistId': typeof AppAuthedLibraryPlaylistIdRoute
   '/settings/people': typeof AppAuthedSettingsPeopleRoute
@@ -277,6 +286,7 @@ export interface FileRoutesById {
   '/_app/_authed/discover/map': typeof AppAuthedDiscoverMapRoute
   '/_app/_authed/discover/settings': typeof AppAuthedDiscoverSettingsRoute
   '/_app/_authed/discover/want': typeof AppAuthedDiscoverWantRoute
+  '/_app/_authed/followed/$followedId': typeof AppAuthedFollowedFollowedIdRoute
   '/_app/_authed/genre/$linkId': typeof AppAuthedGenreLinkIdRoute
   '/_app/_authed/library/$playlistId': typeof AppAuthedLibraryPlaylistIdRoute
   '/_app/_authed/settings/people': typeof AppAuthedSettingsPeopleRoute
@@ -309,6 +319,7 @@ export interface FileRouteTypes {
     | '/discover/map'
     | '/discover/settings'
     | '/discover/want'
+    | '/followed/$followedId'
     | '/genre/$linkId'
     | '/library/$playlistId'
     | '/settings/people'
@@ -339,6 +350,7 @@ export interface FileRouteTypes {
     | '/discover/map'
     | '/discover/settings'
     | '/discover/want'
+    | '/followed/$followedId'
     | '/genre/$linkId'
     | '/library/$playlistId'
     | '/settings/people'
@@ -371,6 +383,7 @@ export interface FileRouteTypes {
     | '/_app/_authed/discover/map'
     | '/_app/_authed/discover/settings'
     | '/_app/_authed/discover/want'
+    | '/_app/_authed/followed/$followedId'
     | '/_app/_authed/genre/$linkId'
     | '/_app/_authed/library/$playlistId'
     | '/_app/_authed/settings/people'
@@ -530,6 +543,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAuthedDiscoverWantRouteImport
       parentRoute: typeof AppAuthedRoute
     }
+    '/_app/_authed/followed/$followedId': {
+      id: '/_app/_authed/followed/$followedId'
+      path: '/followed/$followedId'
+      fullPath: '/followed/$followedId'
+      preLoaderRoute: typeof AppAuthedFollowedFollowedIdRouteImport
+      parentRoute: typeof AppAuthedRoute
+    }
     '/_app/_authed/genre/$linkId': {
       id: '/_app/_authed/genre/$linkId'
       path: '/genre/$linkId'
@@ -620,6 +640,7 @@ interface AppAuthedRouteChildren {
   AppAuthedDiscoverMapRoute: typeof AppAuthedDiscoverMapRoute
   AppAuthedDiscoverSettingsRoute: typeof AppAuthedDiscoverSettingsRoute
   AppAuthedDiscoverWantRoute: typeof AppAuthedDiscoverWantRoute
+  AppAuthedFollowedFollowedIdRoute: typeof AppAuthedFollowedFollowedIdRoute
   AppAuthedGenreLinkIdRoute: typeof AppAuthedGenreLinkIdRoute
   AppAuthedLibraryPlaylistIdRoute: typeof AppAuthedLibraryPlaylistIdRoute
   AppAuthedSettingsPeopleRoute: typeof AppAuthedSettingsPeopleRoute
@@ -644,6 +665,7 @@ const AppAuthedRouteChildren: AppAuthedRouteChildren = {
   AppAuthedDiscoverMapRoute: AppAuthedDiscoverMapRoute,
   AppAuthedDiscoverSettingsRoute: AppAuthedDiscoverSettingsRoute,
   AppAuthedDiscoverWantRoute: AppAuthedDiscoverWantRoute,
+  AppAuthedFollowedFollowedIdRoute: AppAuthedFollowedFollowedIdRoute,
   AppAuthedGenreLinkIdRoute: AppAuthedGenreLinkIdRoute,
   AppAuthedLibraryPlaylistIdRoute: AppAuthedLibraryPlaylistIdRoute,
   AppAuthedSettingsPeopleRoute: AppAuthedSettingsPeopleRoute,

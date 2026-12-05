@@ -477,6 +477,53 @@ func TestPlaylists(t *testing.T) {
 	}
 }
 
+func TestPlaylistEditor(t *testing.T) {
+	f := newFake(t)
+	p, _ := newProvider(t, f)
+	pe := open(t, p, link(t, p, f)).(provider.PlaylistEditor)
+	ctx := t.Context()
+
+	d, err := pe.PlaylistDetails(ctx, playlistSines)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Name != "Sines" || d.Owner != "alice" || !d.CanEdit || d.Account != "alice" || d.Description != "Smooth" {
+		t.Errorf("Sines: %+v", d)
+	}
+	if d, err := pe.PlaylistDetails(ctx, playlistRadio); err != nil || d.CanEdit {
+		t.Errorf("Radio: %+v, %v", d, err)
+	}
+	if _, err := pe.PlaylistDetails(ctx, "not an ID"); !errors.Is(err, provider.ErrNotFound) {
+		t.Errorf("PlaylistDetails(bad ID): %v, want ErrNotFound", err)
+	}
+
+	items, err := pe.PlaylistItems(ctx, playlistSines, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items.Items) != 2 {
+		t.Fatalf("Sines items: %+v", items)
+	}
+	first := items.Items[0]
+	if first.AddedBy != "bob" || first.AddedAt.IsZero() || first.Track.ISRC == "" || first.Track.Ref.ID != trackSine {
+		t.Errorf("item %+v", first)
+	}
+
+	if err := pe.AddToPlaylist(ctx, playlistSines, []string{trackSquare}); err != nil {
+		t.Fatal(err)
+	}
+	items, err = pe.PlaylistItems(ctx, playlistSines, "")
+	if err != nil || len(items.Items) != 3 || items.Items[2].Track.Ref.ID != trackSquare {
+		t.Errorf("after adding: %+v, %v", items, err)
+	}
+	if err := pe.AddToPlaylist(ctx, playlistRadio, []string{trackSine}); !errors.Is(err, provider.ErrForbidden) {
+		t.Errorf("adding to Radio: %v, want ErrForbidden", err)
+	}
+	if err := pe.AddToPlaylist(ctx, playlistSines, []string{"bad"}); !errors.Is(err, provider.ErrNotFound) {
+		t.Errorf("adding a bad ID: %v, want ErrNotFound", err)
+	}
+}
+
 func TestNoLibrary(t *testing.T) {
 	f := newFake(t)
 	p, _ := newProvider(t, f, func(o *spotify.Options) { o.Library = nil })

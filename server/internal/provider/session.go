@@ -121,6 +121,43 @@ type PlaylistLister interface {
 	PlaylistTracks(ctx context.Context, id, cursor string) (Page[Track], error)
 }
 
+// PlaylistEditor is implemented by sessions that can read any playlist on
+// the service by ID, with who added each song, and add songs to the ones
+// the account may change: for following a playlist friends keep on a
+// service from Syncphony (ADR 0020).
+type PlaylistEditor interface {
+	// PlaylistDetails describes a playlist, and whether this account can
+	// add to it.
+	PlaylistDetails(ctx context.Context, id string) (PlaylistDetails, error)
+	// PlaylistItems lists a playlist's songs in order, with who added each
+	// and when. Pass "" for the first page, then the previous page's Next.
+	PlaylistItems(ctx context.Context, id, cursor string) (Page[PlaylistItem], error)
+	// AddToPlaylist adds tracks, by this service's IDs, to the end of a
+	// playlist. A playlist the account can't change is ErrForbidden.
+	AddToPlaylist(ctx context.Context, id string, trackIDs []string) error
+}
+
+// PlaylistDetails describes a playlist on a service.
+type PlaylistDetails struct {
+	Playlist
+	Description string
+	// CanEdit is whether this account can add to it: it's the owner's, or
+	// the account collaborates on it.
+	CanEdit bool
+	// Account is this account's username on the service, to tell which
+	// songs it added.
+	Account string
+}
+
+// PlaylistItem is a song in a playlist on a service.
+type PlaylistItem struct {
+	Track Track
+	// AddedBy is the username of whoever added it, if the service says.
+	AddedBy string
+	// AddedAt is when, or zero if the service doesn't say.
+	AddedAt time.Time
+}
+
 // Collection is implemented by sessions of providers with the Collection
 // capability. It's shortcuts into an account's library, for something to
 // pick before searching. Saved songs aren't here: providers list them as a

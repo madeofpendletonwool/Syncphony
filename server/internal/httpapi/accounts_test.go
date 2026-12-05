@@ -31,6 +31,7 @@ import (
 	"github.com/madeofpendletonwool/syncphony/server/internal/clips"
 	"github.com/madeofpendletonwool/syncphony/server/internal/discover"
 	"github.com/madeofpendletonwool/syncphony/server/internal/dj"
+	"github.com/madeofpendletonwool/syncphony/server/internal/followed"
 	"github.com/madeofpendletonwool/syncphony/server/internal/games"
 	"github.com/madeofpendletonwool/syncphony/server/internal/httpapi"
 	"github.com/madeofpendletonwool/syncphony/server/internal/linernotes"
@@ -74,6 +75,7 @@ type env struct {
 	api      *httpapi.Server
 	fake     *fake.Provider // links with a form
 	oauth    *fake.Provider // links with OAuth2
+	spotify  *fake.Provider // stands in for Spotify
 	setupURL string
 
 	mu  sync.Mutex
@@ -110,7 +112,9 @@ func newEnv(t *testing.T) *env {
 	e.fake = fake.New(fake.Options{})
 	// OAuthy stands in for a personal subscription: its links can't be shared.
 	e.oauth = fake.New(fake.Options{ID: "oauthy", Name: "OAuthy", Link: provider.LinkOAuth2, Private: true, Now: e.clock})
-	reg, err := provider.NewRegistry(e.fake, e.oauth)
+	// A stand-in Spotify, with friends' playlists to follow (ADR 0020).
+	e.spotify = fake.New(fake.Options{ID: "spotify", Name: "Spotify", Private: true, NoRecommendations: true})
+	reg, err := provider.NewRegistry(e.fake, e.oauth, e.spotify)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +155,7 @@ func newEnv(t *testing.T) *env {
 	pilot.Now, pilot.Memory = e.clock, &dj.Memory{DB: db, Now: e.clock}
 	t.Cleanup(pilot.Close)
 	api := &httpapi.Server{
-		Version: "test", StartedAt: e.clock(), Admin: e.server, Backups: e.backups, Auth: e.svc, Links: e.links, Lyrics: ly, LinerNotes: notes, Artwork: art, Palettes: e.palettes, BeatMaps: beatMaps, Rooms: e.rooms, Queue: qs, Playback: e.playback, Nights: e.nights, Playlists: playlists.New(db, e.rooms, e.links), SavedArtists: savedartists.New(db, e.rooms, nil), Chat: chat.New(db, e.bus), Games: e.games, Bus: e.bus, Presence: presence,
+		Version: "test", StartedAt: e.clock(), Admin: e.server, Backups: e.backups, Auth: e.svc, Links: e.links, Lyrics: ly, LinerNotes: notes, Artwork: art, Palettes: e.palettes, BeatMaps: beatMaps, Rooms: e.rooms, Queue: qs, Playback: e.playback, Nights: e.nights, Playlists: playlists.New(db, e.rooms, e.links), Followed: followed.New(db, e.links, nil), SavedArtists: savedartists.New(db, e.rooms, nil), Chat: chat.New(db, e.bus), Games: e.games, Bus: e.bus, Presence: presence,
 		Suggest: suggest.New(db, e.rooms, e.links), Autopilot: pilot, Discover: discover.New(db),
 		BaseURL: e.base, PingEvery: 50 * time.Millisecond,
 	}

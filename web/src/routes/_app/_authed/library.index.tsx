@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { errorMessage } from '@/api/errors'
 import { SavedArtists } from '@/components/library/saved-artists'
 import { PageHeader } from '@/components/page-header'
+import { FollowedShelf } from '@/components/playlists/followed-shelf'
 import { PlaylistCover } from '@/components/playlists/playlist-cover'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -13,6 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useMe } from '@/lib/auth'
 import { fadeUp, stagger } from '@/lib/motion'
+import { followedListQuery } from '@/lib/followed'
 import { createPlaylist, playlistChanged, savedPlaylistsQuery, type SavedPlaylistSummary } from '@/lib/playlists'
 import { roomsQuery } from '@/lib/room'
 import { toast } from '@/lib/toast'
@@ -22,7 +24,8 @@ type Section = 'playlists' | 'artists'
 
 export const Route = createFileRoute('/_app/_authed/library/')({
   validateSearch: (search: Record<string, unknown>): { show?: 'artists' } => (search.show === 'artists' ? { show: 'artists' } : {}),
-  loader: ({ context }) => context.queryClient.prefetchQuery(savedPlaylistsQuery),
+  loader: ({ context }) =>
+    Promise.all([context.queryClient.prefetchQuery(savedPlaylistsQuery), context.queryClient.prefetchQuery(followedListQuery)]),
   component: Library,
 })
 
@@ -103,6 +106,9 @@ function Playlists({ naming, setNaming }: { naming: boolean; setNaming: (naming:
           {shared.length > 0 && <Shelf title="Shared with your rooms" lists={shared} />}
         </div>
       )}
+      <div className="mt-8">
+        <FollowedShelf />
+      </div>
     </>
   )
 }

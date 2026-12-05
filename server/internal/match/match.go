@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"regexp"
 	"strings"
 	"time"
 
@@ -115,22 +116,41 @@ func (s *Service) search(ctx context.Context, linkID string, want provider.Track
 
 // On finds want's best match on one session, and its score (see Score):
 // 0 if there's none. It searches by title and artist first, then by title
-// alone, since services search differently.
+// alone, since services search differently. Tracks the service says it
+// won't play are passed over.
 func On(ctx context.Context, sess provider.Session, want provider.Track) (provider.Track, float64, error) {
+	return on(ctx, sess, want, true)
+}
+
+// Catalog finds want's best match on one session as On does, without
+// asking whether the service will play it: for adding it to a playlist
+// there, not playing it. It searches by ISRC first, where the service
+// supports that, since an ISRC names the exact recording.
+func Catalog(ctx context.Context, sess provider.Session, want provider.Track) (provider.Track, float64, error) {
+	return on(ctx, sess, want, false)
+}
+
+func on(ctx context.Context, sess provider.Session, want provider.Track, mustPlay bool) (provider.Track, float64, error) {
 	name := searchTitle(want.Title)
 	queries := []string{name}
 	if len(want.Artists) > 0 {
 		queries = []string{name + " " + want.Artists[0].Name, name}
 	}
+	if !mustPlay && isrcPattern.MatchString(want.ISRC) {
+		queries = append([]string{"isrc:" + want.ISRC}, queries...)
+	}
 	var best provider.Track
 	bestScore := 0.0
-	for _, q := range queries {
+	for i, q := range queries {
 		page, err := sess.Search(ctx, provider.SearchQuery{Text: q, Kinds: []provider.EntityKind{provider.KindTrack}, Limit: 10})
 		if err != nil {
+			if !mustPlay && i == 0 && strings.HasPrefix(q, "isrc:") {
+				continue // the service may not search by ISRC
+			}
 			return provider.Track{}, 0, err
 		}
 		for _, t := range page.Tracks {
-			if score, ok := Score(want, t); ok && score > bestScore && playable(ctx, sess, t) {
+			if score, ok := Score(want, t); ok && score > bestScore && (!mustPlay || playable(ctx, sess, t)) {
 				best, bestScore = t, score
 			}
 		}
@@ -140,6 +160,9 @@ func On(ctx context.Context, sess provider.Session, want provider.Track) (provid
 	}
 	return best, bestScore, nil
 }
+
+// isrcPattern matches an ISRC: country, registrant, year and number.
+var isrcPattern = regexp.MustCompile(`^[A-Za-z]{2}[0-9A-Za-z]{3}[0-9]{7}$`)
 
 // playable asks the service, if it can say, whether it will play t.
 func playable(ctx context.Context, sess provider.Session, t provider.Track) bool {

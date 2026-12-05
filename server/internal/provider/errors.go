@@ -31,6 +31,9 @@ var (
 	// ErrNotPlayable: the service won't play this track for this account,
 	// though it exists. Retrying won't help.
 	ErrNotPlayable = errors.New("provider: the service won't play this track")
+	// ErrForbidden: the account may see this but not change it, such as a
+	// playlist it isn't a collaborator on.
+	ErrForbidden = errors.New("provider: this account can't change that")
 )
 
 // RateLimitError is ErrRateLimited with the service's requested delay.

@@ -154,6 +154,36 @@ func (w *watcher) LibraryChanged(ctx context.Context) (time.Time, error) {
 	return t, w.see(ctx, err)
 }
 
+// PlaylistEditor is on every wrapped session too, like Collection.
+// Sessions that can't edit playlists return ErrUnsupported.
+func (w *watcher) PlaylistDetails(ctx context.Context, id string) (provider.PlaylistDetails, error) {
+	e, ok := w.inner.(provider.PlaylistEditor)
+	if !ok {
+		return provider.PlaylistDetails{}, provider.ErrUnsupported
+	}
+	d, err := e.PlaylistDetails(ctx, id)
+	return d, w.see(ctx, err)
+}
+
+// PlaylistItems implements provider.PlaylistEditor.
+func (w *watcher) PlaylistItems(ctx context.Context, id, cursor string) (provider.Page[provider.PlaylistItem], error) {
+	e, ok := w.inner.(provider.PlaylistEditor)
+	if !ok {
+		return provider.Page[provider.PlaylistItem]{}, provider.ErrUnsupported
+	}
+	p, err := e.PlaylistItems(ctx, id, cursor)
+	return p, w.see(ctx, err)
+}
+
+// AddToPlaylist implements provider.PlaylistEditor.
+func (w *watcher) AddToPlaylist(ctx context.Context, id string, trackIDs []string) error {
+	e, ok := w.inner.(provider.PlaylistEditor)
+	if !ok {
+		return provider.ErrUnsupported
+	}
+	return w.see(ctx, e.AddToPlaylist(ctx, id, trackIDs))
+}
+
 type streamer struct{ *watcher }
 
 func (w streamer) Stream(ctx context.Context, trackID string, opts provider.StreamOpts) (*provider.AudioStream, error) {

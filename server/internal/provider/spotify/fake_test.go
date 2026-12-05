@@ -417,6 +417,9 @@ type fakeAudio struct {
 	f    *fakeSpotify
 	open atomic.Int64 // files open
 	last atomic.Value // Login of the last Open
+
+	mu    sync.Mutex
+	added map[string][]string // tracks added to playlists, by playlist
 }
 
 const pairClientID = "streaming-client"
@@ -527,6 +530,9 @@ func (a *fakeAudio) PlaylistTracks(_ context.Context, login spotify.Login, playl
 	if !ok {
 		return spotify.LibraryPage{}, fmt.Errorf("fake library: %s: %w", playlistID, provider.ErrNotFound)
 	}
+	a.mu.Lock()
+	items = append(slices.Clone(items), a.added[playlistID]...)
+	a.mu.Unlock()
 	page := spotify.LibraryPage{Total: len(items)}
 	for _, id := range items[min(from, len(items)):min(from+n, len(items))] {
 		t := a.f.fullTrack(id)
@@ -542,7 +548,47 @@ func (a *fakeAudio) PlaylistTracks(_ context.Context, login spotify.Login, playl
 			AlbumCover: []spotify.Image{{URL: a.f.image("albumSine640"), Width: 640}, {URL: a.f.image("albumSine64"), Width: 64}},
 			Duration:   time.Duration(t["duration_ms"].(int)) * time.Millisecond,
 			Explicit:   t["explicit"].(bool),
+			ISRC:       "USSIN" + id[:7],
+			AddedBy:    "bob",
+			AddedAt:    time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
 		})
 	}
 	return page, nil
+}
+
+// PlaylistDetails describes the fake playlists: alice can add to Sines,
+// which is hers, but not to Radio, someone else's.
+func (a *fakeAudio) PlaylistDetails(_ context.Context, login spotify.Login, playlistID string) (spotify.LibraryPlaylistDetails, error) {
+	if err := a.login(login, trackSine); err != nil {
+		return spotify.LibraryPlaylistDetails{}, err
+	}
+	switch playlistID {
+	case playlistSines:
+		return spotify.LibraryPlaylistDetails{
+			LibraryPlaylist: spotify.LibraryPlaylist{ID: playlistSines, Name: "Sines", Owner: "alice", TrackCount: 3},
+			Description:     "Smooth", CanEdit: true,
+		}, nil
+	case playlistRadio:
+		return spotify.LibraryPlaylistDetails{
+			LibraryPlaylist: spotify.LibraryPlaylist{ID: playlistRadio, Name: "Radio", Owner: "carol", TrackCount: 1},
+		}, nil
+	}
+	return spotify.LibraryPlaylistDetails{}, fmt.Errorf("fake library: %s: %w", playlistID, provider.ErrNotFound)
+}
+
+func (a *fakeAudio) AddToPlaylist(ctx context.Context, login spotify.Login, playlistID string, trackIDs []string) error {
+	d, err := a.PlaylistDetails(ctx, login, playlistID)
+	if err != nil {
+		return err
+	}
+	if !d.CanEdit {
+		return fmt.Errorf("fake library: %s: %w", playlistID, provider.ErrForbidden)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.added == nil {
+		a.added = map[string][]string{}
+	}
+	a.added[playlistID] = append(a.added[playlistID], trackIDs...)
+	return nil
 }

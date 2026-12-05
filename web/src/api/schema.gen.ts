@@ -2502,6 +2502,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/followed-playlists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Playlists you follow on a service
+         * @description Playlists friends keep on a service (Spotify), followed through one
+         *     of your own links to it (ADR 0020). Newest first.
+         */
+        get: operations["listFollowedPlaylists"];
+        put?: never;
+        /**
+         * Follow a playlist by its link
+         * @description `url` is a Spotify share link, a `spotify:playlist:` URI or a
+         *     playlist ID. It's followed through `linkId`, one of your own Spotify
+         *     links, or else your first working one; `invalid_input` if you have
+         *     none, or the playlist can't be read. Following one you already
+         *     follow returns it.
+         */
+        post: operations["followPlaylist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/followed-playlists/{followedId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                followedId: components["parameters"]["FollowedId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * A followed playlist, read from its service
+         * @description Its songs as the service has them now (up to 2000), each marked
+         *     with whether your own library has it.
+         */
+        get: operations["getFollowedPlaylist"];
+        put?: never;
+        post?: never;
+        /**
+         * Stop following a playlist
+         * @description The playlist on the service is left alone.
+         */
+        delete: operations["unfollowPlaylist"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/followed-playlists/{followedId}/songs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                followedId: components["parameters"]["FollowedId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a song to a followed playlist, on its service
+         * @description A song through a link you can use. One from the playlist's own
+         *     service is added as it is; one from another (your Navidrome) is
+         *     matched to the playlist's service first, strictly. Errors:
+         *     `cant_edit` if the link's account doesn't collaborate on the
+         *     playlist, `no_match` if the service doesn't seem to have the song,
+         *     `already_added` if the playlist has it.
+         */
+        post: operations["addFollowedPlaylistSong"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/discover/sets": {
         parameters: {
             query?: never;
@@ -4608,6 +4691,79 @@ export interface components {
              *     albums where it can, for a cover.
              */
             covers: components["schemas"]["PlaylistSong"][];
+        };
+        /** @description A playlist followed on a service (ADR 0020). */
+        FollowedPlaylistSummary: {
+            id: string;
+            /** @description Your link it's read, and added to, through. */
+            linkId: string;
+            provider: string;
+            /** @description Its ID on the service. */
+            playlistId: string;
+            name: string;
+            /** @description Where to open it on the service. */
+            url: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        FollowedPlaylist: {
+            id: string;
+            linkId: string;
+            provider: string;
+            playlistId: string;
+            name: string;
+            url: string;
+            /** Format: date-time */
+            createdAt: string;
+            description?: string;
+            /** @description The owner's username on the service. */
+            owner: string;
+            /** @description Load with `/links/{linkId}/artwork?ref=`. */
+            artwork?: string;
+            /** @description Whether the link's account can add to it. */
+            canEdit: boolean;
+            /** @description The link's username on the service. */
+            account: string;
+            /** @description Its length on the service, counting what isn't a song. */
+            songCount: number;
+            /** @description Longer than 2000 songs; only the first 2000 are here. */
+            truncated: boolean;
+            library: components["schemas"]["FollowedLibrary"];
+            songs: components["schemas"]["FollowedSong"][];
+        };
+        /**
+         * @description How far your library is indexed. Until it is, songs you have can
+         *     show as missing.
+         */
+        FollowedLibrary: {
+            /** @description Your links whose libraries are indexed. */
+            links: number;
+            songs: number;
+            building: boolean;
+        };
+        FollowedSong: {
+            track: components["schemas"]["TrackResult"];
+            /** @description Who added it, by username on the service. */
+            addedBy?: string;
+            /** Format: date-time */
+            addedAt?: string;
+            /** @description Whether your own library has it. */
+            inLibrary: boolean;
+            /** @description Added by your link's account, from Syncphony. */
+            mine: boolean;
+        };
+        FollowPlaylistRequest: {
+            url: string;
+            linkId?: string;
+        };
+        AddFollowedSongRequest: {
+            linkId: string;
+            trackId: string;
+        };
+        FollowedSongAdded: {
+            track: components["schemas"]["TrackResult"];
+            /** @description Found by matching a song from another service. */
+            matched: boolean;
         };
         /** @description A Syncphony playlist and its songs, in order. */
         SavedPlaylist: {
@@ -6725,6 +6881,7 @@ export interface components {
         PlaylistSongId: string;
         DiscoverySetId: string;
         QueueGameId: string;
+        FollowedId: string;
     };
     requestBodies: never;
     headers: never;
@@ -9921,6 +10078,123 @@ export interface operations {
                 };
                 content: {
                     "image/*": string;
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listFollowedPlaylists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Followed playlists */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowedPlaylistSummary"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    followPlaylist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FollowPlaylistRequest"];
+            };
+        };
+        responses: {
+            /** @description The followed playlist */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowedPlaylistSummary"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getFollowedPlaylist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                followedId: components["parameters"]["FollowedId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The playlist */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowedPlaylist"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    unfollowPlaylist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                followedId: components["parameters"]["FollowedId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unfollowed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    addFollowedPlaylistSong: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                followedId: components["parameters"]["FollowedId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddFollowedSongRequest"];
+            };
+        };
+        responses: {
+            /** @description The song as added */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowedSongAdded"];
                 };
             };
             default: components["responses"]["Error"];

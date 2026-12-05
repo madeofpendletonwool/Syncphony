@@ -1878,6 +1878,12 @@ type Accent struct {
 	H float64 `json:"h"`
 }
 
+// AddFollowedSongRequest defines model for AddFollowedSongRequest.
+type AddFollowedSongRequest struct {
+	LinkId  string `json:"linkId"`
+	TrackId string `json:"trackId"`
+}
+
 // AddPlaylistSongsRequest defines model for AddPlaylistSongsRequest.
 type AddPlaylistSongsRequest struct {
 	Items []PlaylistSongToAdd `json:"items"`
@@ -2954,6 +2960,99 @@ type FinishCeremony struct {
 
 	// Name Label for a new passkey, e.g. "Pixel 9". Optional.
 	Name *string `json:"name,omitempty"`
+}
+
+// FollowPlaylistRequest defines model for FollowPlaylistRequest.
+type FollowPlaylistRequest struct {
+	LinkId *string `json:"linkId,omitempty"`
+	Url    string  `json:"url"`
+}
+
+// FollowedLibrary How far your library is indexed. Until it is, songs you have can
+// show as missing.
+type FollowedLibrary struct {
+	Building bool `json:"building"`
+
+	// Links Your links whose libraries are indexed.
+	Links int `json:"links"`
+	Songs int `json:"songs"`
+}
+
+// FollowedPlaylist defines model for FollowedPlaylist.
+type FollowedPlaylist struct {
+	// Account The link's username on the service.
+	Account string `json:"account"`
+
+	// Artwork Load with `/links/{linkId}/artwork?ref=`.
+	Artwork *string `json:"artwork,omitempty"`
+
+	// CanEdit Whether the link's account can add to it.
+	CanEdit     bool      `json:"canEdit"`
+	CreatedAt   time.Time `json:"createdAt"`
+	Description *string   `json:"description,omitempty"`
+	Id          string    `json:"id"`
+
+	// Library How far your library is indexed. Until it is, songs you have can
+	// show as missing.
+	Library FollowedLibrary `json:"library"`
+	LinkId  string          `json:"linkId"`
+	Name    string          `json:"name"`
+
+	// Owner The owner's username on the service.
+	Owner      string `json:"owner"`
+	PlaylistId string `json:"playlistId"`
+	Provider   string `json:"provider"`
+
+	// SongCount Its length on the service, counting what isn't a song.
+	SongCount int            `json:"songCount"`
+	Songs     []FollowedSong `json:"songs"`
+
+	// Truncated Longer than 2000 songs; only the first 2000 are here.
+	Truncated bool   `json:"truncated"`
+	Url       string `json:"url"`
+}
+
+// FollowedPlaylistSummary A playlist followed on a service (ADR 0020).
+type FollowedPlaylistSummary struct {
+	CreatedAt time.Time `json:"createdAt"`
+	Id        string    `json:"id"`
+
+	// LinkId Your link it's read, and added to, through.
+	LinkId string `json:"linkId"`
+	Name   string `json:"name"`
+
+	// PlaylistId Its ID on the service.
+	PlaylistId string `json:"playlistId"`
+	Provider   string `json:"provider"`
+
+	// Url Where to open it on the service.
+	Url string `json:"url"`
+}
+
+// FollowedSong defines model for FollowedSong.
+type FollowedSong struct {
+	AddedAt *time.Time `json:"addedAt,omitempty"`
+
+	// AddedBy Who added it, by username on the service.
+	AddedBy *string `json:"addedBy,omitempty"`
+
+	// InLibrary Whether your own library has it.
+	InLibrary bool `json:"inLibrary"`
+
+	// Mine Added by your link's account, from Syncphony.
+	Mine bool `json:"mine"`
+
+	// Track A track you can queue with `linkId` and `trackId`.
+	Track TrackResult `json:"track"`
+}
+
+// FollowedSongAdded defines model for FollowedSongAdded.
+type FollowedSongAdded struct {
+	// Matched Found by matching a song from another service.
+	Matched bool `json:"matched"`
+
+	// Track A track you can queue with `linkId` and `trackId`.
+	Track TrackResult `json:"track"`
 }
 
 // GameAnswer defines model for GameAnswer.
@@ -5495,6 +5594,9 @@ type WantStatus string
 // DiscoverySetId defines model for DiscoverySetId.
 type DiscoverySetId = string
 
+// FollowedId defines model for FollowedId.
+type FollowedId = string
+
 // InviteCode defines model for InviteCode.
 type InviteCode = string
 
@@ -5811,6 +5913,12 @@ type FinishPasskeySignupJSONRequestBody = FinishCeremony
 // BeginDisplayPairingJSONRequestBody defines body for BeginDisplayPairing for application/json ContentType.
 type BeginDisplayPairingJSONRequestBody = BeginDisplayPairingRequest
 
+// FollowPlaylistJSONRequestBody defines body for FollowPlaylist for application/json ContentType.
+type FollowPlaylistJSONRequestBody = FollowPlaylistRequest
+
+// AddFollowedPlaylistSongJSONRequestBody defines body for AddFollowedPlaylistSong for application/json ContentType.
+type AddFollowedPlaylistSongJSONRequestBody = AddFollowedSongRequest
+
 // JoinAsGuestJSONRequestBody defines body for JoinAsGuest for application/json ContentType.
 type JoinAsGuestJSONRequestBody = JoinAsGuestRequest
 
@@ -6038,6 +6146,21 @@ type ServerInterface interface {
 	// BeginDisplayPairing Start pairing this device as a display
 	// (POST /display/pairing)
 	BeginDisplayPairing(w http.ResponseWriter, r *http.Request)
+	// ListFollowedPlaylists Playlists you follow on a service
+	// (GET /followed-playlists)
+	ListFollowedPlaylists(w http.ResponseWriter, r *http.Request)
+	// FollowPlaylist Follow a playlist by its link
+	// (POST /followed-playlists)
+	FollowPlaylist(w http.ResponseWriter, r *http.Request)
+	// UnfollowPlaylist Stop following a playlist
+	// (DELETE /followed-playlists/{followedId})
+	UnfollowPlaylist(w http.ResponseWriter, r *http.Request, followedId FollowedId)
+	// GetFollowedPlaylist A followed playlist, read from its service
+	// (GET /followed-playlists/{followedId})
+	GetFollowedPlaylist(w http.ResponseWriter, r *http.Request, followedId FollowedId)
+	// AddFollowedPlaylistSong Add a song to a followed playlist, on its service
+	// (POST /followed-playlists/{followedId}/songs)
+	AddFollowedPlaylistSong(w http.ResponseWriter, r *http.Request, followedId FollowedId)
 	// GetGuestInvite Check a guest pass before joining
 	// (GET /guest/{token})
 	GetGuestInvite(w http.ResponseWriter, r *http.Request, token string)
@@ -6976,6 +7099,112 @@ func (siw *ServerInterfaceWrapper) BeginDisplayPairing(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.BeginDisplayPairing(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListFollowedPlaylists operation middleware
+func (siw *ServerInterfaceWrapper) ListFollowedPlaylists(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListFollowedPlaylists(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// FollowPlaylist operation middleware
+func (siw *ServerInterfaceWrapper) FollowPlaylist(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FollowPlaylist(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnfollowPlaylist operation middleware
+func (siw *ServerInterfaceWrapper) UnfollowPlaylist(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "followedId" -------------
+	var followedId FollowedId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "followedId", r.PathValue("followedId"), &followedId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "followedId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnfollowPlaylist(w, r, followedId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetFollowedPlaylist operation middleware
+func (siw *ServerInterfaceWrapper) GetFollowedPlaylist(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "followedId" -------------
+	var followedId FollowedId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "followedId", r.PathValue("followedId"), &followedId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "followedId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetFollowedPlaylist(w, r, followedId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddFollowedPlaylistSong operation middleware
+func (siw *ServerInterfaceWrapper) AddFollowedPlaylistSong(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "followedId" -------------
+	var followedId FollowedId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "followedId", r.PathValue("followedId"), &followedId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "followedId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddFollowedPlaylistSong(w, r, followedId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -12783,6 +13012,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/playlists/{playlistId}/songs/{songId}", wrapper.RemoveSavedPlaylistSong)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/playlists/{playlistId}/songs/{songId}/position", wrapper.MoveSavedPlaylistSong)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/playlists/{playlistId}/songs/{songId}/artwork", wrapper.GetSavedPlaylistSongArtwork)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/followed-playlists", wrapper.ListFollowedPlaylists)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/followed-playlists", wrapper.FollowPlaylist)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/followed-playlists/{followedId}", wrapper.UnfollowPlaylist)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/followed-playlists/{followedId}", wrapper.GetFollowedPlaylist)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/followed-playlists/{followedId}/songs", wrapper.AddFollowedPlaylistSong)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/discover/sets", wrapper.ListDiscoverySets)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/discover/sets", wrapper.CreateDiscoverySet)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/discover/sets/{setId}", wrapper.DeleteDiscoverySet)
@@ -13780,6 +14014,195 @@ type BeginDisplayPairingdefaultJSONResponse struct {
 }
 
 func (response BeginDisplayPairingdefaultJSONResponse) VisitBeginDisplayPairingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFollowedPlaylistsRequestObject struct {
+}
+
+type ListFollowedPlaylistsResponseObject interface {
+	VisitListFollowedPlaylistsResponse(w http.ResponseWriter) error
+}
+
+type ListFollowedPlaylists200JSONResponse []FollowedPlaylistSummary
+
+func (response ListFollowedPlaylists200JSONResponse) VisitListFollowedPlaylistsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFollowedPlaylistsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListFollowedPlaylistsdefaultJSONResponse) VisitListFollowedPlaylistsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FollowPlaylistRequestObject struct {
+	Body *FollowPlaylistJSONRequestBody
+}
+
+type FollowPlaylistResponseObject interface {
+	VisitFollowPlaylistResponse(w http.ResponseWriter) error
+}
+
+type FollowPlaylist201JSONResponse FollowedPlaylistSummary
+
+func (response FollowPlaylist201JSONResponse) VisitFollowPlaylistResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FollowPlaylistdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response FollowPlaylistdefaultJSONResponse) VisitFollowPlaylistResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnfollowPlaylistRequestObject struct {
+	FollowedId FollowedId `json:"followedId"`
+}
+
+type UnfollowPlaylistResponseObject interface {
+	VisitUnfollowPlaylistResponse(w http.ResponseWriter) error
+}
+
+type UnfollowPlaylist204Response struct {
+}
+
+func (response UnfollowPlaylist204Response) VisitUnfollowPlaylistResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UnfollowPlaylistdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response UnfollowPlaylistdefaultJSONResponse) VisitUnfollowPlaylistResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFollowedPlaylistRequestObject struct {
+	FollowedId FollowedId `json:"followedId"`
+}
+
+type GetFollowedPlaylistResponseObject interface {
+	VisitGetFollowedPlaylistResponse(w http.ResponseWriter) error
+}
+
+type GetFollowedPlaylist200JSONResponse FollowedPlaylist
+
+func (response GetFollowedPlaylist200JSONResponse) VisitGetFollowedPlaylistResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFollowedPlaylistdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetFollowedPlaylistdefaultJSONResponse) VisitGetFollowedPlaylistResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddFollowedPlaylistSongRequestObject struct {
+	FollowedId FollowedId `json:"followedId"`
+	Body       *AddFollowedPlaylistSongJSONRequestBody
+}
+
+type AddFollowedPlaylistSongResponseObject interface {
+	VisitAddFollowedPlaylistSongResponse(w http.ResponseWriter) error
+}
+
+type AddFollowedPlaylistSong201JSONResponse FollowedSongAdded
+
+func (response AddFollowedPlaylistSong201JSONResponse) VisitAddFollowedPlaylistSongResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddFollowedPlaylistSongdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AddFollowedPlaylistSongdefaultJSONResponse) VisitAddFollowedPlaylistSongResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -21071,6 +21494,21 @@ type StrictServerInterface interface {
 	// BeginDisplayPairing Start pairing this device as a display
 	// (POST /display/pairing)
 	BeginDisplayPairing(ctx context.Context, request BeginDisplayPairingRequestObject) (BeginDisplayPairingResponseObject, error)
+	// ListFollowedPlaylists Playlists you follow on a service
+	// (GET /followed-playlists)
+	ListFollowedPlaylists(ctx context.Context, request ListFollowedPlaylistsRequestObject) (ListFollowedPlaylistsResponseObject, error)
+	// FollowPlaylist Follow a playlist by its link
+	// (POST /followed-playlists)
+	FollowPlaylist(ctx context.Context, request FollowPlaylistRequestObject) (FollowPlaylistResponseObject, error)
+	// UnfollowPlaylist Stop following a playlist
+	// (DELETE /followed-playlists/{followedId})
+	UnfollowPlaylist(ctx context.Context, request UnfollowPlaylistRequestObject) (UnfollowPlaylistResponseObject, error)
+	// GetFollowedPlaylist A followed playlist, read from its service
+	// (GET /followed-playlists/{followedId})
+	GetFollowedPlaylist(ctx context.Context, request GetFollowedPlaylistRequestObject) (GetFollowedPlaylistResponseObject, error)
+	// AddFollowedPlaylistSong Add a song to a followed playlist, on its service
+	// (POST /followed-playlists/{followedId}/songs)
+	AddFollowedPlaylistSong(ctx context.Context, request AddFollowedPlaylistSongRequestObject) (AddFollowedPlaylistSongResponseObject, error)
 	// GetGuestInvite Check a guest pass before joining
 	// (GET /guest/{token})
 	GetGuestInvite(ctx context.Context, request GetGuestInviteRequestObject) (GetGuestInviteResponseObject, error)
@@ -22300,6 +22738,146 @@ func (sh *strictHandler) BeginDisplayPairing(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(BeginDisplayPairingResponseObject); ok {
 		if err := validResponse.VisitBeginDisplayPairingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListFollowedPlaylists operation middleware
+func (sh *strictHandler) ListFollowedPlaylists(w http.ResponseWriter, r *http.Request) {
+	var request ListFollowedPlaylistsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListFollowedPlaylists(ctx, request.(ListFollowedPlaylistsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListFollowedPlaylists")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListFollowedPlaylistsResponseObject); ok {
+		if err := validResponse.VisitListFollowedPlaylistsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// FollowPlaylist operation middleware
+func (sh *strictHandler) FollowPlaylist(w http.ResponseWriter, r *http.Request) {
+	var request FollowPlaylistRequestObject
+
+	var body FollowPlaylistJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.FollowPlaylist(ctx, request.(FollowPlaylistRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FollowPlaylist")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FollowPlaylistResponseObject); ok {
+		if err := validResponse.VisitFollowPlaylistResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnfollowPlaylist operation middleware
+func (sh *strictHandler) UnfollowPlaylist(w http.ResponseWriter, r *http.Request, followedId FollowedId) {
+	var request UnfollowPlaylistRequestObject
+
+	request.FollowedId = followedId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UnfollowPlaylist(ctx, request.(UnfollowPlaylistRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnfollowPlaylist")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnfollowPlaylistResponseObject); ok {
+		if err := validResponse.VisitUnfollowPlaylistResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetFollowedPlaylist operation middleware
+func (sh *strictHandler) GetFollowedPlaylist(w http.ResponseWriter, r *http.Request, followedId FollowedId) {
+	var request GetFollowedPlaylistRequestObject
+
+	request.FollowedId = followedId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetFollowedPlaylist(ctx, request.(GetFollowedPlaylistRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetFollowedPlaylist")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetFollowedPlaylistResponseObject); ok {
+		if err := validResponse.VisitGetFollowedPlaylistResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddFollowedPlaylistSong operation middleware
+func (sh *strictHandler) AddFollowedPlaylistSong(w http.ResponseWriter, r *http.Request, followedId FollowedId) {
+	var request AddFollowedPlaylistSongRequestObject
+
+	request.FollowedId = followedId
+
+	var body AddFollowedPlaylistSongJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AddFollowedPlaylistSong(ctx, request.(AddFollowedPlaylistSongRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddFollowedPlaylistSong")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddFollowedPlaylistSongResponseObject); ok {
+		if err := validResponse.VisitAddFollowedPlaylistSongResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
