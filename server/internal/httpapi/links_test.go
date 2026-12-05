@@ -21,7 +21,8 @@ func TestProviders(t *testing.T) {
 	c := e.admin()
 	var ps []httpapi.ProviderInfo
 	c.want(http.StatusOK, "GET", "/providers", nil).decode(t, &ps)
-	if len(ps) != 2 || ps[0].Id != "fake" || ps[0].LinkMethod != httpapi.Credentials || ps[1].LinkMethod != httpapi.Oauth2 {
+	// Fake, OAuthy, and the stand-in Spotify.
+	if len(ps) != 3 || ps[0].Id != "fake" || ps[0].LinkMethod != httpapi.Credentials || ps[1].LinkMethod != httpapi.Oauth2 {
 		t.Fatalf("providers: %+v", ps)
 	}
 	if len(ps[0].Fields) != 2 || ps[0].Fields[1].Kind != httpapi.LinkFieldKindSecret || !ps[0].Fields[1].Required {
@@ -50,7 +51,7 @@ func TestLinks(t *testing.T) {
 	if r := alice.do("POST", "/links", httpapi.CreateLinkRequest{Provider: "fake", Fields: map[string]string{"username": "demo"}}); r.code() != "invalid_input" {
 		t.Fatalf("missing field: %d %s", r.status, r.body)
 	}
-	if r := alice.do("POST", "/links", httpapi.CreateLinkRequest{Provider: "spotify", Fields: demoFields}); r.code() != "unknown_provider" {
+	if r := alice.do("POST", "/links", httpapi.CreateLinkRequest{Provider: "tidal", Fields: demoFields}); r.code() != "unknown_provider" {
 		t.Fatalf("unknown provider: %d %s", r.status, r.body)
 	}
 

@@ -26,6 +26,7 @@ import (
 	"github.com/madeofpendletonwool/syncphony/server/internal/chat"
 	"github.com/madeofpendletonwool/syncphony/server/internal/clips"
 	"github.com/madeofpendletonwool/syncphony/server/internal/discover"
+	"github.com/madeofpendletonwool/syncphony/server/internal/followed"
 	"github.com/madeofpendletonwool/syncphony/server/internal/games"
 	"github.com/madeofpendletonwool/syncphony/server/internal/library"
 	"github.com/madeofpendletonwool/syncphony/server/internal/linernotes"
@@ -82,6 +83,9 @@ type Server struct {
 	Nights *nights.Service
 	// Playlists keeps Syncphony's own playlists.
 	Playlists *playlists.Service
+	// Followed follows playlists friends keep on a service (ADR 0020).
+	// Nil turns following off.
+	Followed *followed.Service
 	// Chat keeps rooms' chat.
 	Chat *chat.Service
 	// SavedArtists keeps the artists people saved to their Library.
@@ -369,7 +373,10 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	var invalidDiscover *discover.InvalidInputError
 	var invalidSaved *savedartists.InvalidInputError
 	var invalidChat *chat.InvalidInputError
+	var invalidFollowed *followed.InvalidInputError
 	switch {
+	case errors.As(err, &invalidFollowed):
+		writeJSONError(w, http.StatusBadRequest, "invalid_input", invalidFollowed.Error())
 	case errors.As(err, &invalidChat):
 		writeJSONError(w, http.StatusBadRequest, "invalid_input", invalidChat.Error())
 	case errors.As(err, &invalidSaved):
@@ -460,6 +467,12 @@ var errorCodes = []struct {
 	{playlists.ErrNotFound, http.StatusNotFound, "not_found"},
 	{playlists.ErrForbidden, http.StatusForbidden, "forbidden"},
 	{playlists.ErrNothingPlayed, http.StatusConflict, "nothing_played"},
+	{followed.ErrNotFound, http.StatusNotFound, "not_found"},
+	{followed.ErrCantEdit, http.StatusForbidden, "cant_edit"},
+	{followed.ErrNoMatch, http.StatusUnprocessableEntity, "no_match"},
+	{followed.ErrAlreadyAdded, http.StatusConflict, "already_added"},
+	{ErrNoFollowing, http.StatusNotFound, "not_found"},
+	{provider.ErrForbidden, http.StatusForbidden, "forbidden"},
 	{discover.ErrNotFound, http.StatusNotFound, "not_found"},
 	{discover.ErrRoomNotFound, http.StatusNotFound, "not_found"},
 	{savedartists.ErrNotFound, http.StatusNotFound, "not_found"},

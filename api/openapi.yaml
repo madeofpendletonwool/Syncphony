@@ -3235,6 +3235,113 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  # --- Followed playlists (ADR 0020) -------------------------------------------
+
+  /followed-playlists:
+    get:
+      operationId: listFollowedPlaylists
+      summary: Playlists you follow on a service
+      description: |
+        Playlists friends keep on a service (Spotify), followed through one
+        of your own links to it (ADR 0020). Newest first.
+      tags: [followed]
+      responses:
+        "200":
+          description: Followed playlists
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FollowedPlaylistSummary"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: followPlaylist
+      summary: Follow a playlist by its link
+      description: |
+        `url` is a Spotify share link, a `spotify:playlist:` URI or a
+        playlist ID. It's followed through `linkId`, one of your own Spotify
+        links, or else your first working one; `invalid_input` if you have
+        none, or the playlist can't be read. Following one you already
+        follow returns it.
+      tags: [followed]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FollowPlaylistRequest"
+      responses:
+        "201":
+          description: The followed playlist
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FollowedPlaylistSummary"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /followed-playlists/{followedId}:
+    parameters:
+      - $ref: "#/components/parameters/FollowedId"
+    get:
+      operationId: getFollowedPlaylist
+      summary: A followed playlist, read from its service
+      description: |
+        Its songs as the service has them now (up to 2000), each marked
+        with whether your own library has it.
+      tags: [followed]
+      responses:
+        "200":
+          description: The playlist
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FollowedPlaylist"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: unfollowPlaylist
+      summary: Stop following a playlist
+      description: The playlist on the service is left alone.
+      tags: [followed]
+      responses:
+        "204":
+          description: Unfollowed
+        default:
+          $ref: "#/components/responses/Error"
+
+  /followed-playlists/{followedId}/songs:
+    parameters:
+      - $ref: "#/components/parameters/FollowedId"
+    post:
+      operationId: addFollowedPlaylistSong
+      summary: Add a song to a followed playlist, on its service
+      description: |
+        A song through a link you can use. One from the playlist's own
+        service is added as it is; one from another (your Navidrome) is
+        matched to the playlist's service first, strictly. Errors:
+        `cant_edit` if the link's account doesn't collaborate on the
+        playlist, `no_match` if the service doesn't seem to have the song,
+        `already_added` if the playlist has it.
+      tags: [followed]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddFollowedSongRequest"
+      responses:
+        "201":
+          description: The song as added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FollowedSongAdded"
+        default:
+          $ref: "#/components/responses/Error"
+
   # --- Personal discovery (ADR 0017) ------------------------------------------
 
   /me/discover/sets:
@@ -5087,6 +5194,12 @@ components:
       required: true
       schema:
         type: string
+    FollowedId:
+      name: followedId
+      in: path
+      required: true
+      schema:
+        type: string
 
   responses:
     Error:
@@ -6346,6 +6459,139 @@ components:
             albums where it can, for a cover.
           items:
             $ref: "#/components/schemas/PlaylistSong"
+
+    FollowedPlaylistSummary:
+      type: object
+      description: A playlist followed on a service (ADR 0020).
+      required: [id, linkId, provider, playlistId, name, url, createdAt]
+      properties:
+        id:
+          type: string
+        linkId:
+          type: string
+          description: Your link it's read, and added to, through.
+        provider:
+          type: string
+        playlistId:
+          type: string
+          description: Its ID on the service.
+        name:
+          type: string
+        url:
+          type: string
+          description: Where to open it on the service.
+        createdAt:
+          type: string
+          format: date-time
+
+    FollowedPlaylist:
+      type: object
+      required: [id, linkId, provider, playlistId, name, url, createdAt, owner, canEdit, account, songCount, truncated, library, songs]
+      properties:
+        id:
+          type: string
+        linkId:
+          type: string
+        provider:
+          type: string
+        playlistId:
+          type: string
+        name:
+          type: string
+        url:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        description:
+          type: string
+        owner:
+          type: string
+          description: The owner's username on the service.
+        artwork:
+          type: string
+          description: Load with `/links/{linkId}/artwork?ref=`.
+        canEdit:
+          type: boolean
+          description: Whether the link's account can add to it.
+        account:
+          type: string
+          description: The link's username on the service.
+        songCount:
+          type: integer
+          description: Its length on the service, counting what isn't a song.
+        truncated:
+          type: boolean
+          description: Longer than 2000 songs; only the first 2000 are here.
+        library:
+          $ref: "#/components/schemas/FollowedLibrary"
+        songs:
+          type: array
+          items:
+            $ref: "#/components/schemas/FollowedSong"
+
+    FollowedLibrary:
+      type: object
+      description: |
+        How far your library is indexed. Until it is, songs you have can
+        show as missing.
+      required: [links, songs, building]
+      properties:
+        links:
+          type: integer
+          description: Your links whose libraries are indexed.
+        songs:
+          type: integer
+        building:
+          type: boolean
+
+    FollowedSong:
+      type: object
+      required: [track, inLibrary, mine]
+      properties:
+        track:
+          $ref: "#/components/schemas/TrackResult"
+        addedBy:
+          type: string
+          description: Who added it, by username on the service.
+        addedAt:
+          type: string
+          format: date-time
+        inLibrary:
+          type: boolean
+          description: Whether your own library has it.
+        mine:
+          type: boolean
+          description: Added by your link's account, from Syncphony.
+
+    FollowPlaylistRequest:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          maxLength: 2000
+        linkId:
+          type: string
+
+    AddFollowedSongRequest:
+      type: object
+      required: [linkId, trackId]
+      properties:
+        linkId:
+          type: string
+        trackId:
+          type: string
+
+    FollowedSongAdded:
+      type: object
+      required: [track, matched]
+      properties:
+        track:
+          $ref: "#/components/schemas/TrackResult"
+        matched:
+          type: boolean
+          description: Found by matching a song from another service.
 
     SavedPlaylist:
       type: object

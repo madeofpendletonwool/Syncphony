@@ -353,15 +353,137 @@ func (b *Backend) PlaylistTracks(ctx context.Context, login spotify.Login, playl
 	if err != nil {
 		return spotify.LibraryPage{}, err
 	}
-	var uris []string
+	entries := make([]entry, 0, len(list.GetContents().GetItems()))
 	for _, it := range list.GetContents().GetItems() {
-		uris = append(uris, it.GetUri())
+		entries = append(entries, itemEntry(it))
 	}
-	tracks, err := b.tracks(ctx, c, uris)
+	tracks, err := b.tracks(ctx, c, entries)
 	if err != nil {
 		return spotify.LibraryPage{}, err
 	}
 	return spotify.LibraryPage{Tracks: tracks, Total: int(list.GetLength())}, nil
+}
+
+// entry is a playlist item: what it is, and who added it when.
+type entry struct {
+	uri     string
+	addedBy string
+	addedAt time.Time
+}
+
+// itemEntry reads a playlist item.
+func itemEntry(it *playlist4pb.Item) entry {
+	e := entry{uri: it.GetUri(), addedBy: it.GetAttributes().GetAddedBy()}
+	if ms := it.GetAttributes().GetTimestamp(); ms > 0 {
+		e.addedAt = time.UnixMilli(ms).UTC()
+	}
+	return e
+}
+
+// playlistDecorations has the playlist service say who owns a playlist and
+// what the account may do with it, along with its name and length.
+const playlistDecorations = "revision,attributes,length,owner,capabilities"
+
+// PlaylistDetails implements spotify.Library.
+func (b *Backend) PlaylistDetails(ctx context.Context, login spotify.Login, playlistID string) (spotify.LibraryPlaylistDetails, error) {
+	id, err := golibrespot.SpotifyIdFromBase62(golibrespot.SpotifyIdTypePlaylist, playlistID)
+	if err != nil {
+		return spotify.LibraryPlaylistDetails{}, fmt.Errorf("spotify streaming: playlist %q: %w", playlistID, provider.ErrNotFound)
+	}
+	ctx, cancel := context.WithTimeout(ctx, libraryTimeout)
+	defer cancel()
+	c, err := b.conn(ctx, login)
+	if err != nil {
+		return spotify.LibraryPlaylistDetails{}, err
+	}
+	q := url.Values{"from": {"0"}, "length": {"0"}, "decorate": {playlistDecorations}}
+	list, err := b.list(ctx, c, "playlist "+playlistID, "/playlist/v2/playlist/"+id.Base62(), q)
+	if err != nil {
+		return spotify.LibraryPlaylistDetails{}, err
+	}
+	return playlistDetails(id.Base62(), login.Username, list), nil
+}
+
+// playlistDetails describes a playlist from the playlist service's answer.
+// Without capabilities, the account can add if it owns the playlist or the
+// playlist is collaborative; Spotify refuses the change otherwise.
+func playlistDetails(id, username string, list *playlist4pb.SelectedListContent) spotify.LibraryPlaylistDetails {
+	attrs := list.GetAttributes()
+	d := spotify.LibraryPlaylistDetails{
+		LibraryPlaylist: spotify.LibraryPlaylist{
+			ID: id, Name: attrs.GetName(), Owner: list.GetOwnerUsername(),
+			TrackCount: int(list.GetLength()), Images: playlistImages(attrs),
+		},
+		Description: attrs.GetDescription(),
+	}
+	if caps := list.GetCapabilities(); caps != nil {
+		d.CanEdit = caps.GetCanEditItems()
+	} else {
+		d.CanEdit = attrs.GetCollaborative() || (username != "" && list.GetOwnerUsername() == username)
+	}
+	return d
+}
+
+// AddToPlaylist implements spotify.Library. It sends the playlist service
+// one change adding the tracks at the end, as the Spotify apps do. The
+// change isn't retried: the service may have made it.
+func (b *Backend) AddToPlaylist(ctx context.Context, login spotify.Login, playlistID string, trackIDs []string) error {
+	id, err := golibrespot.SpotifyIdFromBase62(golibrespot.SpotifyIdTypePlaylist, playlistID)
+	if err != nil {
+		return fmt.Errorf("spotify streaming: playlist %q: %w", playlistID, provider.ErrNotFound)
+	}
+	body, err := proto.Marshal(addChanges(trackIDs, b.now()))
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, libraryTimeout)
+	defer cancel()
+	c, err := b.conn(ctx, login)
+	if err != nil {
+		return err
+	}
+	what := "adding to playlist " + playlistID
+	resp, err := c.sp.RequestOnce(ctx, http.MethodPost, "/playlist/v2/playlist/"+id.Base62()+"/changes", nil,
+		http.Header{"Content-Type": {"application/x-protobuf"}, "Accept": {"application/x-protobuf"}}, body)
+	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
+		return fmt.Errorf("spotify streaming: %s: %w: %w", what, provider.ErrUnavailable, err)
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+	switch {
+	case resp.StatusCode >= 200 && resp.StatusCode < 300:
+		return nil
+	case resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusUnauthorized:
+		// The playlist is there, but the account isn't allowed to change it.
+		return fmt.Errorf("spotify streaming: %s: HTTP %d: %w", what, resp.StatusCode, provider.ErrForbidden)
+	}
+	return statusError(what, resp.StatusCode, resp.Header.Get("Retry-After"))
+}
+
+// addChanges is the change adding tracks, by ID, to the end of a playlist.
+func addChanges(trackIDs []string, now time.Time) *playlist4pb.ListChanges {
+	items := make([]*playlist4pb.Item, len(trackIDs))
+	for i, t := range trackIDs {
+		items[i] = &playlist4pb.Item{
+			Uri:        proto.String("spotify:track:" + t),
+			Attributes: &playlist4pb.ItemAttributes{Timestamp: proto.Int64(now.UnixMilli())},
+		}
+	}
+	return &playlist4pb.ListChanges{
+		Deltas: []*playlist4pb.Delta{{
+			Ops: []*playlist4pb.Op{{
+				Kind: playlist4pb.Op_ADD.Enum(),
+				Add:  &playlist4pb.Add{Items: items, AddLast: proto.Bool(true)},
+			}},
+			Info: &playlist4pb.ChangeInfo{
+				Timestamp: proto.Int64(now.UnixMilli()),
+				Source:    &playlist4pb.SourceInfo{Client: playlist4pb.SourceInfo_CLIENT.Enum()},
+			},
+		}},
+	}
 }
 
 // likedTracks lists a page of Liked Songs, newest first.
@@ -376,20 +498,24 @@ func (b *Backend) likedTracks(ctx context.Context, login spotify.Login, from, n 
 	if err != nil {
 		return spotify.LibraryPage{}, err
 	}
-	tracks, err := b.tracks(ctx, c, liked[min(from, len(liked)):min(from+n, len(liked))])
+	var entries []entry
+	for _, uri := range liked[min(from, len(liked)):min(from+n, len(liked))] {
+		entries = append(entries, entry{uri: uri})
+	}
+	tracks, err := b.tracks(ctx, c, entries)
 	if err != nil {
 		return spotify.LibraryPage{}, err
 	}
 	return spotify.LibraryPage{Tracks: tracks, Total: len(liked)}, nil
 }
 
-// tracks returns the tracks among uris that Spotify has metadata for, in
-// order. URIs of anything but tracks are skipped.
-func (b *Backend) tracks(ctx context.Context, c *conn, uris []string) ([]spotify.LibraryTrack, error) {
+// tracks returns the tracks among entries that Spotify has metadata for,
+// in order. Anything but tracks is skipped.
+func (b *Backend) tracks(ctx context.Context, c *conn, entries []entry) ([]spotify.LibraryTrack, error) {
 	var want []string
-	for _, uri := range uris {
-		if strings.HasPrefix(uri, "spotify:track:") {
-			want = append(want, uri)
+	for _, e := range entries {
+		if strings.HasPrefix(e.uri, "spotify:track:") {
+			want = append(want, e.uri)
 		}
 	}
 	meta := map[string]*metadatapb.Track{}
@@ -401,9 +527,11 @@ func (b *Backend) tracks(ctx context.Context, c *conn, uris []string) ([]spotify
 		}
 	}
 	var out []spotify.LibraryTrack
-	for _, uri := range uris {
-		if m, ok := meta[uri]; ok {
-			out = append(out, libraryTrack(strings.TrimPrefix(uri, "spotify:track:"), m))
+	for _, e := range entries {
+		if m, ok := meta[e.uri]; ok {
+			t := libraryTrack(strings.TrimPrefix(e.uri, "spotify:track:"), m)
+			t.AddedBy, t.AddedAt = e.addedBy, e.addedAt
+			out = append(out, t)
 		}
 	}
 	return out, nil
@@ -567,6 +695,12 @@ func libraryTrack(id string, t *metadatapb.Track) spotify.LibraryTrack {
 		Name:     t.GetName(),
 		Duration: time.Duration(t.GetDuration()) * time.Millisecond,
 		Explicit: t.GetExplicit(),
+	}
+	for _, x := range t.GetExternalId() {
+		if strings.EqualFold(x.GetType(), "isrc") && x.GetId() != "" {
+			out.ISRC = strings.ToUpper(x.GetId())
+			break
+		}
 	}
 	for _, a := range t.GetArtist() {
 		if a.GetName() != "" {

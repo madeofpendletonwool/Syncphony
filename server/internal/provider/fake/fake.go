@@ -62,7 +62,8 @@ type Provider struct {
 	gen   map[string]int // per account; credentials from older generations are revoked
 	fault error
 	seq   int
-	polls map[string]int // pairing secret -> polls so far
+	polls map[string]int          // pairing secret -> polls so far
+	added []provider.PlaylistItem // songs added to SharedPlaylist
 }
 
 var _ provider.Provider = (*Provider)(nil)

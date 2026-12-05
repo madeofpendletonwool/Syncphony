@@ -14,6 +14,7 @@ import (
 	collectionpb "github.com/devgianlu/go-librespot/proto/spotify/collection/v2"
 	metadatapb "github.com/devgianlu/go-librespot/proto/spotify/metadata"
 	playlist4pb "github.com/devgianlu/go-librespot/proto/spotify/playlist4"
+	playlistpermissionpb "github.com/devgianlu/go-librespot/proto/spotify/playlist_permission"
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 
@@ -69,7 +70,11 @@ func TestLibraryTrack(t *testing.T) {
 		Name:     proto.String("Sine Wave"),
 		Duration: proto.Int32(181500),
 		Explicit: proto.Bool(true),
-		Artist:   []*metadatapb.Artist{{Gid: gid, Name: proto.String("The Sines")}, {Name: proto.String("")}},
+		ExternalId: []*metadatapb.ExternalId{
+			{Type: proto.String("upc"), Id: proto.String("0123")},
+			{Type: proto.String("isrc"), Id: proto.String("ussin2600001")},
+		},
+		Artist: []*metadatapb.Artist{{Gid: gid, Name: proto.String("The Sines")}, {Name: proto.String("")}},
 		Album: &metadatapb.Album{Gid: gid, Name: proto.String("Sine Language"), CoverGroup: &metadatapb.ImageGroup{Image: []*metadatapb.Image{
 			{FileId: []byte{0xab}, Size: metadatapb.Image_SMALL.Enum()},
 			{FileId: []byte{0xcd}, Size: metadatapb.Image_LARGE.Enum(), Width: proto.Int32(650)},
@@ -87,6 +92,7 @@ func TestLibraryTrack(t *testing.T) {
 		AlbumCover: []spotify.Image{{URL: imageCDN + "ab", Width: 64}, {URL: imageCDN + "cd", Width: 650}},
 		Duration:   181500 * time.Millisecond,
 		Explicit:   true,
+		ISRC:       "USSIN2600001",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("libraryTrack:\n got %+v\nwant %+v", got, want)
@@ -94,6 +100,73 @@ func TestLibraryTrack(t *testing.T) {
 	// A track without album metadata still converts.
 	if got := libraryTrack("x", &metadatapb.Track{Name: proto.String("Bare")}); got.AlbumID != "" || got.AlbumCover != nil {
 		t.Errorf("bare track: %+v", got)
+	}
+}
+
+func TestItemEntry(t *testing.T) {
+	e := itemEntry(&playlist4pb.Item{Uri: proto.String("spotify:track:x"), Attributes: &playlist4pb.ItemAttributes{
+		AddedBy: proto.String("bob"), Timestamp: proto.Int64(1_780_000_000_000),
+	}})
+	if e.uri != "spotify:track:x" || e.addedBy != "bob" || !e.addedAt.Equal(time.UnixMilli(1_780_000_000_000)) {
+		t.Errorf("itemEntry: %+v", e)
+	}
+	if e := itemEntry(&playlist4pb.Item{Uri: proto.String("spotify:track:y")}); e.addedBy != "" || !e.addedAt.IsZero() {
+		t.Errorf("itemEntry without attributes: %+v", e)
+	}
+}
+
+func TestPlaylistDetails(t *testing.T) {
+	list := func(owner string, collaborative bool, caps *playlistpermissionpb.Capabilities) *playlist4pb.SelectedListContent {
+		return &playlist4pb.SelectedListContent{
+			Length:        proto.Int32(42),
+			OwnerUsername: proto.String(owner),
+			Attributes: &playlist4pb.ListAttributes{
+				Name: proto.String("Friends"), Description: proto.String("Ours"), Collaborative: proto.Bool(collaborative),
+			},
+			Capabilities: caps,
+		}
+	}
+	for _, c := range []struct {
+		name string
+		list *playlist4pb.SelectedListContent
+		want bool
+	}{
+		{"collaborator", list("carol", false, &playlistpermissionpb.Capabilities{CanEditItems: proto.Bool(true)}), true},
+		{"follower", list("carol", true, &playlistpermissionpb.Capabilities{CanView: proto.Bool(true)}), false},
+		{"owner, no capabilities", list("bot", false, nil), true},
+		{"collaborative, no capabilities", list("carol", true, nil), true},
+		{"someone else's, no capabilities", list("carol", false, nil), false},
+	} {
+		d := playlistDetails("pl", "bot", c.list)
+		if d.CanEdit != c.want {
+			t.Errorf("%s: CanEdit %v, want %v", c.name, d.CanEdit, c.want)
+		}
+		if d.ID != "pl" || d.Name != "Friends" || d.Description != "Ours" || d.TrackCount != 42 {
+			t.Errorf("%s: %+v", c.name, d)
+		}
+	}
+}
+
+func TestAddChanges(t *testing.T) {
+	now := time.UnixMilli(1_780_000_000_000)
+	ch := addChanges([]string{"aaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbb"}, now)
+	b, err := proto.Marshal(ch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back playlist4pb.ListChanges
+	if err := proto.Unmarshal(b, &back); err != nil {
+		t.Fatal(err)
+	}
+	if len(back.GetDeltas()) != 1 || len(back.GetDeltas()[0].GetOps()) != 1 {
+		t.Fatalf("changes: %v", &back)
+	}
+	op := back.GetDeltas()[0].GetOps()[0]
+	if op.GetKind() != playlist4pb.Op_ADD || !op.GetAdd().GetAddLast() || len(op.GetAdd().GetItems()) != 2 {
+		t.Fatalf("op: %v", op)
+	}
+	if it := op.GetAdd().GetItems()[1]; it.GetUri() != "spotify:track:bbbbbbbbbbbbbbbbbbbbbb" || it.GetAttributes().GetTimestamp() != now.UnixMilli() {
+		t.Errorf("item: %v", it)
 	}
 }
 

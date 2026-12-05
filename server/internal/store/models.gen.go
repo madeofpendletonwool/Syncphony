@@ -151,6 +151,15 @@ type DjRoom struct {
 	UpdatedAt     time.Time
 }
 
+type FollowedPlaylist struct {
+	ID         string
+	UserID     string
+	LinkID     string
+	PlaylistID string
+	Name       string
+	CreatedAt  time.Time
+}
+
 type GameAnswer struct {
 	RoundID    string
 	UserID     string

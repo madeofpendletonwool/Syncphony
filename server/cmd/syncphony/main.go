@@ -27,6 +27,7 @@ import (
 	"github.com/madeofpendletonwool/syncphony/server/internal/config"
 	"github.com/madeofpendletonwool/syncphony/server/internal/discover"
 	"github.com/madeofpendletonwool/syncphony/server/internal/dj"
+	"github.com/madeofpendletonwool/syncphony/server/internal/followed"
 	"github.com/madeofpendletonwool/syncphony/server/internal/games"
 	"github.com/madeofpendletonwool/syncphony/server/internal/httpapi"
 	"github.com/madeofpendletonwool/syncphony/server/internal/library"
@@ -192,6 +193,11 @@ func providers(cfg config.Config) (*provider.Registry, func(), error) {
 	}
 	if cfg.FakeProvider {
 		ps = append(ps, fake.New(fake.Options{}))
+		if cfg.SpotifyClientID == "" {
+			// A stand-in Spotify, with friends' playlists to follow
+			// (ADR 0020): fake.SharedPlaylist and fake.ReadOnlyPlaylist.
+			ps = append(ps, fake.New(fake.Options{ID: "spotify", Name: "Spotify (fake)", Private: true, NoRecommendations: true}))
+		}
 	}
 	reg, err := provider.NewRegistry(ps...)
 	if err != nil {
@@ -385,6 +391,8 @@ func run() error {
 	// Personal discovery (ADR 0017): seed sets, minus what's in your library.
 	lib := library.New(db, a.links)
 	api.Library = lib
+	// Playlists friends keep on Spotify, followed through a link (ADR 0020).
+	api.Followed = followed.New(db, a.links, lib)
 	api.Discover = discover.New(db)
 	api.Discover.Library, api.Discover.Stars = lib, lib
 	// Each index built marks what its user wanted and now has as got
